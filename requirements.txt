@@ -1,0 +1,7 @@
+streamlit>=1.41.0
+# Use a recent OpenAI Python SDK compatible with the Responses API.
+# See: https://developers.openai.com/api/reference/overview
+openai>=1.60.0
+python-dotenv>=1.0.1
+PyPDF2>=3.0.1
+latexcodec>=2.0.1

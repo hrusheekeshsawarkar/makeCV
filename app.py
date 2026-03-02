@@ -85,14 +85,15 @@ def call_openai_for_latex(
         "   - Keep it concise, impactful, human and ATS friendly.\n"
         "3) Generate a separate LaTeX cover letter that aligns the candidate's experience with the JD.\n\n"
         "Very important LaTeX rules (to avoid compile errors):\n"
+        "- PRESERVE all LaTeX comments (lines starting with %). Do NOT escape the % in comments.\n"
         "- Do NOT modify the definitions of custom commands like \\resumeItem, \\resumeSubheading, "
         "\\resumeItemListStart, or \\resumeItemListEnd.\n"
         "- When editing bullets, only change the TEXT inside { ... } of existing \\resumeItem commands, "
         "or duplicate / delete entire \\resumeItem lines.\n"
         "- Never cut a \\resumeItem line in half or nest one \\resumeItem inside another.\n"
         "- Always keep list environments balanced: every \\resumeItemListStart must have a matching "
-        "\\resumeItemListEnd, and every \\begin{itemize} must have a matching \\end{itemize}.\n\n"
-        "- Always escape percent signs as \\% (never use a bare % in text).\n"
+        "\\resumeItemListEnd, and every \\begin{itemize} must have a matching \\end{itemize}.\n"
+        "- In regular text content (not comments), always escape percent signs as \\% (never use a bare % in text).\n"
         "Cover letter formatting:\n"
         "- You are given an existing LaTeX cover letter template below. Preserve its preamble, fonts, spacing, and layout style.\n"
         "- You may update the date, company name, role title, and body text, but keep the overall structure and formatting.\n"
@@ -129,7 +130,7 @@ def call_openai_for_latex(
     # Use responses.create. We'll parse the output using custom delimiters.
     logger.info("Calling OpenAI Responses API (model=gpt-5-nano-2025-08-07).")
     response = client.responses.create(
-        model="gpt-5-nano-2025-08-07",
+        model="gpt-5-mini-2025-08-07",
         input=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
@@ -199,18 +200,35 @@ def call_openai_for_latex(
     import re as _re  # local import to avoid top-level dependency if unused
 
     def _fix_percent(text: str) -> str:
-        # Replace bare % (not already escaped) with \%
-        return _re.sub(r"(?<!\\)%", r"\\%", text)
+        """
+        Replace bare % with \% in text content, but preserve LaTeX comments.
+        LaTeX comments start with % at the beginning of a line (after optional whitespace).
+        """
+        lines = text.split("\n")
+        fixed_lines = []
+        for line in lines:
+            # Check if this line is a LaTeX comment (starts with % after optional whitespace)
+            stripped = line.lstrip()
+            if stripped.startswith("%"):
+                # This is a comment line - leave it as-is
+                fixed_lines.append(line)
+            else:
+                # This is regular text - escape unescaped % signs
+                # Replace % that are not already escaped and not part of \%
+                fixed_line = _re.sub(r"(?<!\\)%(?!\s*$)", r"\\%", line)
+                fixed_lines.append(fixed_line)
+        return "\n".join(fixed_lines)
 
     if cv_latex_out:
         cv_latex_out = _fix_percent(cv_latex_out)
+        logger.info("Post-processed CV LaTeX: fixed percent signs (preserved comments).")
 
     # Post-process cover letter: remove em dashes and ensure natural tone
     if cl_latex_out:
         # Replace em dashes (—) with regular hyphens or commas
         cl_latex_out = cl_latex_out.replace("—", "-").replace("–", "-")  # em dash and en dash
         cl_latex_out = _fix_percent(cl_latex_out)
-        logger.info("Post-processed cover letter: removed em dashes.")
+        logger.info("Post-processed cover letter: removed em dashes and fixed percent signs.")
 
     # Token usage (may not always be present depending on API configuration).
     input_tokens: int | None = None
